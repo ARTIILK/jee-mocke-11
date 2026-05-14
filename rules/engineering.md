@@ -1,0 +1,7 @@
+- Never use any without justification
+- Never create duplicate components
+- Always create reusable hooks
+- Prefer server-side data fetching
+- Maintain clean folder boundaries
+- Every feature must have documentation
+- Every complex module must include comments

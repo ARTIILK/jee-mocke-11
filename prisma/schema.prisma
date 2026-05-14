@@ -1,0 +1,356 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  INTEGER
+  MATCHING
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ExamType {
+  MOCK_TEST
+  PRACTICE
+  CHAPTER_TEST
+  FULL_SYLLABUS
+  CHALLENGE
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+enum AchievementType {
+  FIRST_EXAM
+  PERFECT_SCORE
+  STREAK_7_DAYS
+  STREAK_30_DAYS
+  TOP_10_RANK
+  SPEED_DEMON
+  CONSISTENT
+  PERFECT_CHAPTER
+  QUIZ_MASTER
+  EARLY_BIRD
+}
+
+enum ActivityType {
+  EXAM_COMPLETED
+  ACHIEVEMENT_UNLOCKED
+  STREAK_MILESTONE
+  FOLLOWER_GAINED
+  RANK_CHANGED
+  CHALLENGE_WON
+}
+
+model User {
+  id            String    @id @default(cuid())
+  clerkId       String    @unique
+  email         String    @unique
+  name          String?
+  avatar        String?
+  bio           String?
+  role          Role      @default(STUDENT)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  profile       UserProfile?
+  stats         UserStats?
+  attempts      ExamAttempt[]
+  achievements  Achievement[]
+  streaks       Streak[]
+  activities    Activity[]
+  follows       Follow[]  @relation("Following")
+  followers     Follow[]  @relation("Followers")
+  dailyChallenges DailyChallenge[]
+  leaderboardEntries LeaderboardEntry[]
+
+  @@index([clerkId])
+}
+
+model UserProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName String?
+  avatar      String?
+  bio         String?
+  location    String?
+  website     String?
+  timezone    String   @default("Asia/Kolkata")
+  preferences Json     @default("{}")
+  level       Int      @default(1)
+  xp          Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model UserStats {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  totalExams      Int      @default(0)
+  totalQuestions  Int      @default(0)
+  correctAnswers  Int      @default(0)
+  averageScore    Float    @default(0)
+  bestScore       Float    @default(0)
+  totalTimeSpent  Int      @default(0)
+  currentStreak   Int      @default(0)
+  longestStreak   Int      @default(0)
+  rank            Int      @default(0)
+  subjectScores   Json     @default("{}")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Subject {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  description String?
+  icon        String?
+  color       String     @default("#6366F1")
+  order       Int        @default(0)
+  topics      Topic[]
+  questions   Question[]
+  exams       Exam[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Topic {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String
+  subjectId   String
+  subject     Subject   @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  description String?
+  order       Int       @default(0)
+  questions   Question[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([subjectId, slug])
+}
+
+model Question {
+  id           String           @id @default(cuid())
+  content      String           @db.Text
+  questionType QuestionType
+  difficulty   Difficulty       @default(MEDIUM)
+  explanation  String?          @db.Text
+  subjectId    String
+  subject      Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  topicId      String?
+  topic        Topic?           @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  options      QuestionOption[]
+  tags         QuestionTag[]
+  answers      Answer[]
+  examQuestions ExamQuestion[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([subjectId])
+  @@index([difficulty])
+  @@index([topicId])
+}
+
+model QuestionOption {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  content    String
+  isCorrect  Boolean  @default(false)
+  order      Int      @default(0)
+}
+
+model QuestionTag {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag        String
+  createdAt  DateTime @default(now())
+
+  @@unique([questionId, tag])
+}
+
+model Exam {
+  id            String        @id @default(cuid())
+  title         String
+  slug          String        @unique
+  description   String?
+  examType      ExamType
+  duration      Int
+  totalMarks    Int
+  totalQuestions Int
+  isPublished   Boolean       @default(false)
+  isPremium     Boolean       @default(false)
+  subjectId     String?
+  subject       Subject?      @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  sections      ExamSection[]
+  questions     ExamQuestion[]
+  attempts      ExamAttempt[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([subjectId])
+  @@index([isPublished])
+  @@index([examType])
+}
+
+model ExamSection {
+  id       String   @id @default(cuid())
+  examId   String
+  exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  name     String
+  order    Int      @default(0)
+  duration Int?
+}
+
+model ExamQuestion {
+  id        String   @id @default(cuid())
+  examId    String
+  exam      Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questionId String
+  question  Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  order     Int
+  marks     Float    @default(1)
+
+  @@unique([examId, questionId])
+}
+
+model ExamAttempt {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  examId       String
+  exam         Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  status       AttemptStatus @default(IN_PROGRESS)
+  score        Float?
+  percentage   Float?
+  timeSpent    Int
+  startedAt    DateTime      @default(now())
+  submittedAt  DateTime?
+  answers      Answer[]
+  createdAt    DateTime      @default(now())
+
+  @@unique([userId, examId])
+  @@index([userId])
+  @@index([examId])
+  @@index([status])
+}
+
+model Answer {
+  id              String        @id @default(cuid())
+  attemptId       String
+  attempt         ExamAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId      String
+  question        Question      @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOptions String[]
+  textAnswer      String?
+  isCorrect       Boolean?
+  marksObtained   Float?
+  timeTaken       Int?
+  createdAt       DateTime      @default(now())
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+}
+
+model Achievement {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        AchievementType
+  title       String
+  description String?
+  icon        String?
+  xpReward    Int              @default(0)
+  achievedAt  DateTime         @default(now())
+
+  @@unique([userId, type])
+}
+
+model Streak {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentStreak   Int      @default(0)
+  longestStreak  Int      @default(0)
+  lastActiveDate DateTime
+  totalActiveDays Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  follower    User     @relation("Following", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId String
+  following   User     @relation("Followers", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model Activity {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      ActivityType
+  metadata  Json         @default("{}")
+  createdAt DateTime     @default(now())
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model DailyChallenge {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  challengeId String
+  completed   Boolean  @default(false)
+  xpEarned    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  @@unique([userId, date])
+}
+
+model LeaderboardEntry {
+  id          String   @id @default(cuid())
+  period      String
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rank        Int
+  score       Float
+  examCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([period, userId])
+  @@index([period, rank])
+}
